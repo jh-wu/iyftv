@@ -55,6 +55,8 @@ jobs:
         run: python3 tools/probe_site.py probe-out
       - name: Follow a title from search to its video segments
         run: python3 tools/probe_play.py "沉默的证人" || true
+      - name: Same for the newest 电视剧 (new stream link format)
+        run: python3 tools/probe_play.py "斯特莱克探案集：墨黑之心" || true
       - name: Scores and list filters the site offers
         run: python3 tools/probe_filters.py || true
       - name: Run the app's site client against iyf.tv
