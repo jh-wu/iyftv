@@ -9,7 +9,8 @@ import hashlib, json, os, re, sys, urllib.parse, urllib.request
 OUT = sys.argv[1] if len(sys.argv) > 1 else "probe-out"
 os.makedirs(OUT, exist_ok=True)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-WEB = "https://www.iyf.tv"
+SITE = os.environ.get("SITE", "kubb.tv")
+WEB = f"https://www.{SITE}"
 
 
 def get(url):
@@ -56,7 +57,7 @@ if scripts:
         for mm in list(re.finditer(pat, bundle))[:4]:
             s = max(0, mm.start() - 400)
             print(f"--- {pat} @ {mm.start()}:\n{bundle[s:mm.start() + 400]}\n")
-    for pat in [r"m10\.", r"iyf\.tv", r"apiHost", r"ApiHost", r"apiUrl", r"\.api", r"getHost|GetHost"]:
+    for pat in [r"m10\.", r"kubb\.tv", r"iyf\.tv", r"apiHost", r"ApiHost", r"apiUrl", r"\.api", r"getHost|GetHost"]:
         hits = [mm.start() for mm in re.finditer(pat, bundle)]
         print(f"--- bundle {pat}: {len(hits)} hits")
         for h in hits[:3]:
@@ -64,7 +65,7 @@ if scripts:
     for pat in [r"m10", r"api[A-Za-z]*\"\s*:"]:
         for mm in list(re.finditer(pat, home))[:5]:
             print(f"--- home {pat}:", home[max(0, mm.start() - 200):mm.start() + 200].replace("\n", " "))
-    hosts = sorted(set(re.findall(r'https?://[a-z0-9.-]+\.(?:iyf|yfsp)[a-z0-9.-]*', bundle)))
+    hosts = sorted(set(re.findall(r'https?://[a-z0-9.-]+\.(?:kubb|iyf|yfsp)[a-z0-9.-]*', bundle)))
     print("hosts in bundle:", hosts)
     paths = sorted(set(re.findall(r'["\'`](/?(?:api|v\d)/[A-Za-z0-9/_-]+)', bundle)))
     print("api paths in bundle:", paths)
@@ -75,7 +76,7 @@ def md5(s):
 
 
 # 3. Try candidate signing schemes on a list call
-API = "https://m10.iyf.tv"
+API = f"https://m10.{SITE}"
 q = "cinema=1&page=1&size=36&orderby=0&desc=1&cid=0,1,4&isserial=-1&isIndex=-1&isfree=-1"
 section("signing candidates on /api/list/Search")
 priv = privs[0] if privs else ""
@@ -107,7 +108,7 @@ for n in range(2, 12):
 
 # 3c. Mirror domains
 section("mirror domains")
-for d in ["iyf.tv", "yfsp.tv", "ifsp.tv"]:
+for d in ["kubb.tv", "iyf.tv", "yfsp.tv"]:
     c1, h = get(f"https://www.{d}/")
     mm = re.search(r'"pConfig"\s*:\s*(\{[^}]*\})', h)
     ok = "no pConfig"

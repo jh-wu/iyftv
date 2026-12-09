@@ -6,6 +6,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.iyftv.app.data.iyf.IyfSigner
+import com.iyftv.app.data.iyf.IyfConfig
 import com.iyftv.app.ui.player.WebPlayerActivity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +79,7 @@ class StreamTraceDeviceTest {
                 log("PAGE made ${seen.size} traced requests")
                 seen.take(60).forEach { log("PAGE $it") }
                 val urls = seen.map { it.lineSequence().first().substringAfter(' ') }
-                for (cookieHost in listOf("https://www.iyf.tv", "https://m10.iyf.tv")) {
+                for (cookieHost in listOf(IyfConfig.WEB_HOST, IyfConfig.apiHost(IyfConfig.domain))) {
                     log("COOKIES $cookieHost: ${CookieManager.getInstance().getCookie(cookieHost)}")
                 }
                 urls.firstOrNull { it.contains("/v3/video/play") }?.let { log("SITE play API answer (fetched by app): " + appFetch(it, mine.headers, 5000)) }

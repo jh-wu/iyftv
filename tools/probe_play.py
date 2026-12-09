@@ -4,11 +4,12 @@
 Usage: probe_play.py <search text>. Prints each step to the CI log so a
 playback failure on a TV can be traced to the response that causes it.
 """
-import hashlib, json, re, sys, urllib.parse, urllib.request
+import os, hashlib, json, re, sys, urllib.parse, urllib.request
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-WEB = "https://www.iyf.tv"
-API = "https://m10.iyf.tv"
+SITE = os.environ.get("SITE", "kubb.tv")
+WEB = f"https://www.{SITE}"
+API = f"https://m10.{SITE}"
 HEADERS = {"User-Agent": UA, "Referer": WEB + "/", "Origin": WEB}
 
 

@@ -1,6 +1,7 @@
 package com.iyftv.app
 
 import android.util.Log
+import com.iyftv.app.data.iyf.IyfConfig
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -15,7 +16,7 @@ object LiveSite {
     private val blockedReason: String? by lazy {
         val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
         runCatching {
-            http.newCall(Request.Builder().url("https://www.iyf.tv/").header("User-Agent", "Mozilla/5.0").build()).execute().use { r ->
+            http.newCall(Request.Builder().url(IyfConfig.webHost(IyfConfig.SITE_DOMAINS.first()) + "/").header("User-Agent", "Mozilla/5.0").build()).execute().use { r ->
                 val body = r.body?.string().orEmpty()
                 when {
                     r.code == 403 && body.contains("Just a moment") -> "Cloudflare challenge (HTTP 403)"
@@ -23,9 +24,9 @@ object LiveSite {
                     else -> null
                 }
             }
-        }.getOrElse { "unreachable: $it" }.also { Log.i("LiveSite", "iyf.tv from this machine: ${it ?: "ok"}") }
+        }.getOrElse { "unreachable: $it" }.also { Log.i("LiveSite", "${IyfConfig.SITE_DOMAINS.first()} from this machine: ${it ?: "ok"}") }
     }
 
     /** Skips the calling test when the site blocks this machine. */
-    fun assume() = assumeTrue("iyf.tv blocks this machine: $blockedReason", blockedReason == null)
+    fun assume() = assumeTrue("the site blocks this machine: $blockedReason", blockedReason == null)
 }

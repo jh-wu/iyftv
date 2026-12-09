@@ -5,17 +5,22 @@ import com.iyftv.app.data.model.FilterGroup
 import com.iyftv.app.data.model.ListFilter
 
 /**
- * Hosts, endpoints and catalog ids for iyf.tv, as used by its web client.
+ * Hosts, endpoints and catalog ids for the site (kubb.tv, formerly iyf.tv), as used by its web client.
  * `tools/probe_site.py` (run in CI) checks them against the live site.
  */
 object IyfConfig {
-    const val WEB_HOST = "https://www.iyf.tv"
-
     /**
-     * Domains the site is served under. The web client builds its API host as
-     * `m10.{current domain}`, so a mirror is tried when the main one can't be reached.
+     * Domains the site is served under, newest first: iyf.tv moved to kubb.tv in December 2026.
+     * The web client builds its API host as `m10.{current domain}`, so the next one is tried
+     * when a domain can't be reached.
      */
-    val SITE_DOMAINS = listOf("iyf.tv", "yfsp.tv", "ifsp.tv")
+    val SITE_DOMAINS = listOf("kubb.tv", "iyf.tv", "yfsp.tv")
+
+    /** The domain the app last reached the site on; set by [IyfVideoSource]. */
+    @Volatile var domain: String = SITE_DOMAINS.first()
+
+    /** The website the app is talking to, for play pages, Referer and relative links. */
+    val WEB_HOST: String get() = webHost(domain)
 
     fun webHost(domain: String) = "https://www.$domain"
     fun apiHost(domain: String) = "https://m10.$domain"
@@ -96,7 +101,7 @@ object IyfConfig {
     fun playPageUrl(videoKey: String, episodeKey: String) =
         "$WEB_HOST/play/$videoKey?id=$episodeKey"
 
-    val defaultHeaders = mapOf(
+    val defaultHeaders: Map<String, String> get() = mapOf(
         "User-Agent" to USER_AGENT,
         "Referer" to "$WEB_HOST/",
         "Origin" to WEB_HOST,

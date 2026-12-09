@@ -24,7 +24,9 @@ class IyfVideoSource(
 
     private val keysLock = Mutex()
     private var keys: IyfKeys? = null
-    private var domain = IyfConfig.SITE_DOMAINS.first()
+    private var domain
+        get() = IyfConfig.domain
+        set(value) { IyfConfig.domain = value }
     private var region: String? = null
 
     override suspend fun categories(): List<Category> = IyfConfig.categories
@@ -78,10 +80,10 @@ class IyfVideoSource(
             val k = keys(refresh = attempt > 0)
             val root = IyfParsers.parse(get("${IyfConfig.apiHost(domain)}$path?${IyfSigner.sign(query, k)}"))
             if (IyfParsers.isSignatureError(root)) return@repeat
-            IyfParsers.errorMessage(root)?.let { throw IOException("iyf.tv: $it") }
+            IyfParsers.errorMessage(root)?.let { throw IOException("${domain}: $it") }
             return root
         }
-        throw IOException("iyf.tv rejected the request signature")
+        throw IOException("$domain rejected the request signature")
     }
 
     /**
@@ -107,7 +109,7 @@ class IyfVideoSource(
                 return@withLock found
             }
         }
-        throw IOException("Could not reach iyf.tv (${errors.joinToString("; ")})")
+        throw IOException("Could not reach the site (${errors.joinToString("; ")})")
     }
 
     private suspend fun get(url: String): String = withContext(Dispatchers.IO) {
