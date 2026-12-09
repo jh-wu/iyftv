@@ -6,9 +6,23 @@ on:
     paths-ignore: ['README.md', 'docs/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      site_check_only:
+        description: Only check whether the site lets the test machine in (tools/site_check.py)
+        type: boolean
+        default: false
 
 jobs:
+  site-check:
+    # Run by hand (site_check_only) to see whether the full live-site tests can run now.
+    if: ${{ inputs.site_check_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/site_check.py
+
   apk:
+    if: ${{ !inputs.site_check_only }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -41,6 +55,7 @@ jobs:
             --notes-file notes.txt
 
   probe-site:
+    if: ${{ !inputs.site_check_only }}
     # Captures what iyf.tv actually returns so the client can be checked against it.
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -69,6 +84,7 @@ jobs:
           path: probe-out/
 
   device-tests:
+    if: ${{ !inputs.site_check_only }}
     # Runs the tests on an Android emulator, against the live site.
     runs-on: ubuntu-latest
     steps:
