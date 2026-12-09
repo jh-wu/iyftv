@@ -10,11 +10,11 @@ import com.iyftv.app.data.model.ListFilter
  */
 object IyfConfig {
     /**
-     * Domains the site is served under, newest first: iyf.tv moved to kubb.tv in December 2026.
-     * The web client builds its API host as `m10.{current domain}`, so the next one is tried
-     * when a domain can't be reached.
+     * Domains the site is served under, tried in order. iyf.tv moved to kubb.tv in December 2026
+     * and the old addresses were dropped. The web client builds its API host as
+     * `m10.{current domain}`, so a future move only needs the new domain added here.
      */
-    val SITE_DOMAINS = listOf("kubb.tv", "iyf.tv", "yfsp.tv")
+    val SITE_DOMAINS = listOf("kubb.tv")
 
     /** The domain the app last reached the site on; set by [IyfVideoSource]. */
     @Volatile var domain: String = SITE_DOMAINS.first()
