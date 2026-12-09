@@ -35,17 +35,16 @@ class PlaybackDeviceTest {
         val engine = runCatching { Tasks.await(CronetProviderInstaller.installProvider(app)) }
             .let { StreamPlayer.cronetEngine(app) }
         assumeTrue("Cronet not available on this device", engine != null)
-        val tv = app.source.list(app.source.categories().first { it.name == "电视剧" }, 1).items.first()
-        val detail = app.source.detail(tv.key)
+        val detail = LiveSite.servedSeries(app)
         val stream = app.source.stream(detail.key, detail.episodes.first().key)
         val profiles = StreamPlayer.headerProfiles(app, stream.headers)
         assertTrue("first profile should use Cronet", profiles.current.cronet)
         assertNull(play(stream, profiles))
     }
 
-    @Test fun playsFirstTvSeries() = runBlocking {
+    @Test fun playsRecentTvSeries() = runBlocking {
         LiveSite.assume()
-        val tv = app.source.list(app.source.categories().first { it.name == "电视剧" }, 1).items.first()
+        val tv = LiveSite.servedSeries(app)
         playFirstEpisode(tv.key, "电视剧 → ${tv.title}")
     }
 

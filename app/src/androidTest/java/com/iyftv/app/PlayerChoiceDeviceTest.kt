@@ -21,8 +21,7 @@ class PlayerChoiceDeviceTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as IyfTvApp
 
-    private suspend fun firstTvSeries() =
-        app.source.list(app.source.categories().first { it.name == "电视剧" }, 1).items.first().key
+    private suspend fun firstTvSeries() = LiveSite.servedSeries(app).key
 
     @Test fun rememberedWhenTheAppPlayerPlays(): Unit = runBlocking {
         LiveSite.assume()

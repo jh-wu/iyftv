@@ -22,8 +22,7 @@ class PlayerControlsDeviceTest {
 
     @Test fun progressFocusedAndNextEpisodeEnabled(): Unit = runBlocking {
         LiveSite.assume()
-        val series = app.source.list(app.source.categories().first { it.name == "电视剧" }, 1).items
-            .map { app.source.detail(it.key) }.first { it.episodes.size > 1 }
+        val series = LiveSite.servedSeries(app, minEpisodes = 2)
         app.playerChoice.set(series.key, PlayerChoice.Player.App)
         app.history.delete(series.key)
         ActivityScenario.launch<PlayerActivity>(PlayerActivity.intent(app, series.key, series.episodes.first().key)).use { scenario ->
