@@ -108,6 +108,21 @@ object IyfParsers {
             }
             .distinctBy { it.key }
             .toList()
+            .let(::inEpisodeOrder)
+
+    /**
+     * Episodes sorted by the number in their names ("01", "第2集"). The site lists them in
+     * upload order, which is out of order when episodes were re-uploaded (两京十五日 came as
+     * ..16, 18, 17, .., 20, 23, 24, 25, 21, 22, 26). Lists where some names carry no number
+     * (trailers, extras) keep the site's order. The sort is stable, so "01上" stays before "01下".
+     */
+    fun inEpisodeOrder(episodes: List<Episode>): List<Episode> {
+        val numbers = episodes.map { e -> EPISODE_NUMBER.find(e.name)?.value?.toBigIntegerOrNull() }
+        if (numbers.any { it == null }) return episodes
+        return episodes.indices.sortedBy { numbers[it] }.map { episodes[it] }
+    }
+
+    private val EPISODE_NUMBER = Regex("""\d+""")
 
     /**
      * The HLS URL in a play response. `flvPathList` also holds a short MP4 pre-roll

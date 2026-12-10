@@ -58,6 +58,26 @@ class IyfParsersTest {
         assertEquals(listOf("Er9rjQrnUIA", "EPWbgtUTZMA"), d.episodes.map { it.key })
     }
 
+    @Test fun episodes_followTheNumbersInTheirNames() {
+        // 两京十五日 as the site lists it (upload order), trimmed.
+        val playlist = IyfParsers.parse(
+            """{"data":{"code":0,"info":[{"playList":[
+               {"key":"k16","name":"16"},{"key":"k18","name":"18"},{"key":"k17","name":"17"},
+               {"key":"k20","name":"20"},{"key":"k23","name":"23"},{"key":"k21","name":"21"},
+               {"key":"k22","name":"22"},{"key":"k9","name":"第9集"},{"key":"k100","name":"100"}]}]}}"""
+        )
+        assertEquals(
+            listOf("第9集", "16", "17", "18", "20", "21", "22", "23", "100"),
+            IyfParsers.episodes(playlist).map { it.name },
+        )
+    }
+
+    @Test fun episodes_keepSiteOrderWhenSomeHaveNoNumber_andTiesStayPut() {
+        val e = { n: String -> com.iyftv.app.data.model.Episode(n, n) }
+        assertEquals(listOf("02", "预告", "01"), IyfParsers.inEpisodeOrder(listOf(e("02"), e("预告"), e("01"))).map { it.name })
+        assertEquals(listOf("01上", "01下", "02"), IyfParsers.inEpisodeOrder(listOf(e("02"), e("01上"), e("01下"))).map { it.name })
+    }
+
     @Test fun streamUrl_skipsPreRollMp4AndTakesHls() {
         val play = IyfParsers.parse(
             """{"ret":200,"data":{"code":0,"info":[{"flvPathList":[

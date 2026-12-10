@@ -79,8 +79,9 @@ object IyfConfig {
     fun detailQuery(videoKey: String) =
         "cinema=1&device=1&player=CkPlayer&tech=HLS&country=HU&lang=cns&v=1&id=$videoKey&region=GL."
 
+    /** taxis=1 asks for episodes sorted by name; taxis=0 gives upload order. */
     fun playlistQuery(videoKey: String) =
-        "cinema=1&vid=$videoKey&lsk=1&taxis=0&cid=0,1,4,133"
+        "cinema=1&vid=$videoKey&lsk=1&taxis=1&cid=0,1,4,133"
 
     /** [region] is what the website sends: the visitor's region code from the homepage, else "GL.". */
     fun playQuery(episodeKey: String, region: String = GLOBAL_REGION) =
