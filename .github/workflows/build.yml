@@ -11,6 +11,10 @@ on:
         description: Only check whether the site lets the test machine in (tools/site_check.py)
         type: boolean
         default: false
+      probe_title:
+        description: With site_check_only, also print this title's episode lists (tools/probe_episodes.py)
+        type: string
+        default: ''
 
 jobs:
   site-check:
@@ -20,6 +24,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/site_check.py
+      - if: ${{ always() && inputs.probe_title != '' }}
+        run: python3 tools/probe_episodes.py "$TITLE"
+        env:
+          TITLE: ${{ inputs.probe_title }}
 
   apk:
     if: ${{ !inputs.site_check_only }}
