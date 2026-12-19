@@ -100,7 +100,7 @@ class WebPlayerActivity : ComponentActivity() {
                             t += "${request.method} $u\n  headers ${request.requestHeaders}\n  cookie ${android.webkit.CookieManager.getInstance().getCookie(u)}"
                         }
                     }
-                    if (!isAd(request.url)) return null
+                    if (!isAd(request.url)) return app.dnsRelay.intercept(request)
                     adsBlocked++
                     return WebResourceResponse("video/mp4", null, 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                 }

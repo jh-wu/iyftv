@@ -10,17 +10,19 @@ import com.iyftv.app.data.iyf.IyfVideoSource
 import com.iyftv.app.data.iyf.WebViewCookieJar
 import com.iyftv.app.data.iyf.WebViewKeyFetcher
 import com.iyftv.app.data.iyf.WebViewStreamSniffer
+import com.iyftv.app.data.net.FallbackDns
+import com.iyftv.app.data.net.WebViewDnsRelay
 import com.iyftv.app.data.update.UpdateChecker
 import com.google.android.gms.net.CronetProviderInstaller
 import okhttp3.CookieJar
-import okhttp3.Dns
 import okhttp3.OkHttpClient
-import java.net.Inet4Address
 import java.util.concurrent.TimeUnit
 
 class IyfTvApp : Application() {
 
     lateinit var http: OkHttpClient
+        private set
+    lateinit var dnsRelay: WebViewDnsRelay
         private set
     lateinit var source: VideoSource
         internal set // device tests wrap it
@@ -38,17 +40,16 @@ class IyfTvApp : Application() {
         super.onCreate()
         // Fetches Chrome's network stack (Cronet) from Play services for the video player.
         runCatching { CronetProviderInstaller.installProvider(this) }
+        val dns = FallbackDns.create()
         http = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .cookieJar(WebViewCookieJar())
-            // Stream links are tied to the IP that asked for them. Preferring IPv4 keeps the
-            // API call and the video requests on the same address on dual-stack networks.
-            .dns(object : Dns {
-                override fun lookup(hostname: String) =
-                    Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
-            })
+            // The device's DNS, then public DNS over HTTPS: some networks don't resolve the
+            // site's API host. IPv4 first, since stream links are tied to the asking IP.
+            .dns(dns)
             .build()
+        dnsRelay = WebViewDnsRelay(http, dns)
         sniffer = WebViewStreamSniffer(this)
         source = IyfVideoSource(http, sniffer, WebViewKeyFetcher(this))
         history = AppDatabase.create(this).watchHistory()

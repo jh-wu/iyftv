@@ -47,7 +47,7 @@ class WebViewStreamSniffer(
                                 val headers = request.requestHeaders.orEmpty()
                                 v.post { if (cont.isActive) cont.resume(url to headers) }
                             }
-                            return null
+                            return (context.applicationContext as? com.iyftv.app.IyfTvApp)?.dnsRelay?.intercept(request)
                         }
                     }
                     view.loadUrl(pageUrl)
