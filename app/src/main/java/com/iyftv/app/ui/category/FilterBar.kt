@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -28,9 +29,18 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.iyftv.app.data.model.FilterGroup
 
-/** A row of buttons, one for the sort order and one per filter (地区, 语言, 年份); each opens a list to pick from. */
+/**
+ * A row of buttons, one for the sort order and one per filter (地区, 语言, 年份); each opens a list to pick from.
+ * Up from any of them goes to [up] (the open tab), not to whichever tab happens to be above the button,
+ * which would switch tabs.
+ */
 @Composable
-fun FilterBar(vm: CategoryViewModel, modifier: Modifier = Modifier, onListClosed: () -> Unit = {}) {
+fun FilterBar(
+    vm: CategoryViewModel,
+    modifier: Modifier = Modifier,
+    up: FocusRequester? = null,
+    onListClosed: () -> Unit = {},
+) {
     if (vm.filterGroups.isEmpty()) return
     val filter by vm.filter.collectAsState()
     var open by remember { mutableStateOf<FilterGroup?>(null) }
@@ -47,7 +57,9 @@ fun FilterBar(vm: CategoryViewModel, modifier: Modifier = Modifier, onListClosed
         vm.filterGroups.forEach { g ->
             val chosen = filter[g.id]
             val label = chosen ?: g.allLabel
-            val m = Modifier.focusRequester(buttons.getValue(g.id))
+            val m = Modifier
+                .focusProperties { if (up != null) this.up = up }
+                .focusRequester(buttons.getValue(g.id))
             val onClick = { last = g; open = g }
             if (chosen != null) {
                 Button(onClick = onClick, modifier = m) { Text("$label ▾") }

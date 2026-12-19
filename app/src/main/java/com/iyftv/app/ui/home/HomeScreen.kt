@@ -124,7 +124,7 @@ fun HomeScreen(
                     refreshRequest = null
                 }
             }
-            FilterBar(gridVm, onListClosed = { listClosedAt = SystemClock.uptimeMillis() })
+            FilterBar(gridVm, up = tabFocus, onListClosed = { listClosedAt = SystemClock.uptimeMillis() })
             VideoGrid(
                 state,
                 onOpen = { onOpenVideo(it.key) },
