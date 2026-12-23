@@ -30,6 +30,10 @@ jobs:
         run: python3 tools/probe_episodes.py "$TITLE"
         env:
           TITLE: ${{ inputs.probe_title }}
+      - if: ${{ always() && inputs.probe_title != '' }}
+        run: python3 tools/probe_title_play.py "$TITLE"
+        env:
+          TITLE: ${{ inputs.probe_title }}
 
   apk:
     if: ${{ !inputs.site_check_only }}
