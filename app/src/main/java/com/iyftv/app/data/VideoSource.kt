@@ -21,4 +21,7 @@ interface VideoSource {
     suspend fun search(query: String, page: Int): Page<VideoSummary>
     suspend fun detail(videoKey: String): VideoDetail
     suspend fun stream(videoKey: String, episodeKey: String): Stream
+
+    /** Drops anything the source keeps between calls (such as the site's signing keys), so the next call starts afresh. */
+    suspend fun refresh() {}
 }

@@ -15,6 +15,9 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.common.C
 import com.iyftv.app.data.model.Stream
 import okhttp3.OkHttpClient
 import org.chromium.net.CronetEngine
@@ -95,8 +98,39 @@ object StreamPlayer {
             }
         }
         return ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(dataSource))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(context)
+                    .setDataSourceFactory(dataSource)
+                    .setLoadErrorHandlingPolicy(NoRetryOnRefusal()),
+            )
             .build()
+    }
+
+    /**
+     * Whether the server refused because this connection sent too many requests: HTTP 429,
+     * or Cloudflare's rate-limit page (error 1015, "You are being rate limited"), or the
+     * site's own 访问过量 page.
+     */
+    fun isRateLimited(e: Throwable): Boolean {
+        val http = generateSequence(e) { it.cause }
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull() ?: return false
+        if (http.responseCode == 429) return true
+        return isRateLimitPage(http.responseBody.decodeToString())
+    }
+
+    fun isRateLimitPage(body: String): Boolean =
+        RATE_LIMIT_MARKERS.any { body.contains(it, ignoreCase = true) }
+
+    private val RATE_LIMIT_MARKERS = listOf("error code: 1015", "Error 1015", "being rate limited", "访问过量")
+
+    /**
+     * ExoPlayer repeats a failed request up to three times. A refusal (HTTP 4xx) won't change
+     * on a repeat, and a burst of refused requests gets the connection blocked, so those fail
+     * at once and the app's own fallbacks decide what to try next.
+     */
+    class NoRetryOnRefusal : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+            if (httpStatus(info.exception) in 400..499) C.TIME_UNSET else super.getRetryDelayMsFor(info)
     }
 
     fun httpStatus(e: Throwable): Int? = generateSequence(e) { it.cause }

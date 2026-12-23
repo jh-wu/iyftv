@@ -20,10 +20,12 @@ class IyfVideoSource(
     private val http: OkHttpClient,
     private val sniffer: StreamSniffer?,
     private val browserKeys: BrowserKeyFetcher? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : VideoSource {
 
     private val keysLock = Mutex()
     private var keys: IyfKeys? = null
+    private var keysReadAt = 0L
     private var domain
         get() = IyfConfig.domain
         set(value) { IyfConfig.domain = value }
@@ -47,6 +49,10 @@ class IyfVideoSource(
         val detail = api(IyfConfig.DETAIL_PATH, IyfConfig.detailQuery(videoKey))
         val playlist = runCatching { api(IyfConfig.PLAYLIST_PATH, IyfConfig.playlistQuery(videoKey)) }.getOrNull()
         return IyfParsers.detail(videoKey, detail, playlist)
+    }
+
+    override suspend fun refresh() {
+        keys(refresh = true)
     }
 
     override suspend fun stream(videoKey: String, episodeKey: String): Stream {
@@ -87,12 +93,15 @@ class IyfVideoSource(
     }
 
     /**
-     * The keys come from the homepage. Each known domain is tried in turn, first
+     * The keys come from the homepage and are read again once they are [IyfConfig.KEYS_MAX_AGE_MS]
+     * old: the website reads them on every page load, and the video servers refuse links signed
+     * with keys from long ago. Each known domain is tried in turn, first
      * with a plain HTTP fetch and then, if that fails (for example the site
      * answers with a Cloudflare check), with a real browser engine.
      */
     private suspend fun keys(refresh: Boolean): IyfKeys = keysLock.withLock {
-        keys?.takeUnless { refresh }?.let { return@withLock it }
+        val now = clock()
+        keys?.takeUnless { refresh || now - keysReadAt >= IyfConfig.KEYS_MAX_AGE_MS }?.let { return@withLock it }
         val errors = mutableListOf<String>()
         for (d in listOf(domain) + (IyfConfig.SITE_DOMAINS - domain)) {
             val page = "${IyfConfig.webHost(d)}/"
@@ -106,6 +115,7 @@ class IyfVideoSource(
             if (found != null) {
                 domain = d
                 keys = found
+                keysReadAt = now
                 return@withLock found
             }
         }
@@ -117,8 +127,16 @@ class IyfVideoSource(
             IyfConfig.defaultHeaders.forEach { (k, v) -> header(k, v) }
         }.build()
         http.newCall(req).execute().use { resp ->
+            // After too many requests the site sends visitors to a /challenge page (访问过量) for a while.
+            if (resp.request.url.encodedPath.contains("challenge")) throw IOException(RATE_LIMITED)
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for $url")
-            resp.body?.string() ?: throw IOException("Empty body for $url")
+            val body = resp.body?.string() ?: throw IOException("Empty body for $url")
+            if (body.contains("访问过量") && !body.contains("\"pConfig\"") && !body.trimStart().startsWith("{")) throw IOException(RATE_LIMITED)
+            body
         }
+    }
+
+    companion object {
+        const val RATE_LIMITED = "网站暂时限制了这个网络的访问（访问过量），请过一段时间再试"
     }
 }

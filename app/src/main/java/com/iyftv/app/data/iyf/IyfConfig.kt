@@ -89,6 +89,9 @@ object IyfConfig {
 
     const val GLOBAL_REGION = "GL."
 
+    /** How long the homepage's signing keys are used before they are read again. */
+    const val KEYS_MAX_AGE_MS = 10 * 60_000L
+
     /** Domains the video servers answer on; the same path works on each. */
     val VIDEO_DOMAINS = listOf("latensiorb.vip", "globenete.vip", "pipecdn.vip")
 

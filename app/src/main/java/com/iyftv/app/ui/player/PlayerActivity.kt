@@ -57,6 +57,7 @@ class PlayerActivity : ComponentActivity() {
     private var currentStream: Stream? = null
     private val fallbackUrls = ArrayDeque<String>()
     private var refetched = false
+    private var onAlternates = false
     private var profiles: StreamPlayer.HeaderProfiles? = null
     private val attempts = mutableListOf<String>()
 
@@ -119,6 +120,7 @@ class PlayerActivity : ComponentActivity() {
         currentStream = stream
         fallbackUrls.clear()
         fallbackUrls.addAll(stream.alternates)
+        onAlternates = false
         if (!retry) {
             refetched = false
             attempts.clear()
@@ -283,14 +285,28 @@ class PlayerActivity : ComponentActivity() {
             val headerProfiles = profiles
             val status = StreamPlayer.httpStatus(error)
             attempts += "${Uri.parse(p?.currentMediaItem?.localConfiguration?.uri?.toString() ?: "").host} ${headerProfiles?.name}: ${status ?: error.errorCodeName}"
+            if (status == 429 || StreamPlayer.isRateLimited(error)) {
+                // The site is limiting this connection for sending too many requests: every
+                // further try (here or in the web player) only keeps the block going.
+                fail(error, note = "网站暂时限制了这个网络的访问（请求过多）。请过一段时间再试。")
+                return
+            }
+            if (attempts.size >= MAX_ATTEMPTS && p != null && error.errorCode in 2000..3999) {
+                // Each try is a request to the video servers, and a burst of them gets the
+                // connection blocked; after a few, let the website's player have a go.
+                openWebPlayer(position)
+                return
+            }
             if (p != null && stream != null && headerProfiles != null && error.errorCode in 2000..3999) {
-                // Refused (403): same link, different request headers.
-                if (status == 403 && headerProfiles.next()) {
+                // Refused (403): same link, different request headers; on the first link only,
+                // to keep the number of requests down.
+                if (status == 403 && !onAlternates && headerProfiles.next()) {
                     p.prepare()
                     return
                 }
                 val next = fallbackUrls.removeFirstOrNull()
                 if (next != null) {
+                    onAlternates = true
                     headerProfiles.reset()
                     p.setMediaItem(StreamPlayer.mediaItem(stream.copy(url = next)), position)
                     p.prepare()
@@ -299,7 +315,13 @@ class PlayerActivity : ComponentActivity() {
                 if (!refetched) {
                     refetched = true
                     headerProfiles.reset()
-                    lifecycleScope.launch { runCatching { playEpisode(episodeIndex, position, retry = true) }.onFailure(::fail) }
+                    // With the site's keys read afresh, in case the old ones are what the server refused.
+                    lifecycleScope.launch {
+                        runCatching {
+                            runCatching { app.source.refresh() }
+                            playEpisode(episodeIndex, position, retry = true)
+                        }.onFailure(::fail)
+                    }
                     return
                 }
                 // Every link and request style failed (in Australia the video servers refuse
@@ -341,11 +363,11 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch { app.history.upsert(record) }
     }
 
-    private fun fail(e: Throwable) {
+    private fun fail(e: Throwable, note: String? = null) {
         Log.w("PlayerActivity", "playback failed", e)
         val details = StreamPlayer.httpDetails(e)
         val tried = attempts.takeIf { it.size > 1 }?.joinToString("\n", prefix = "尝试过：\n")
-        errorView.text = listOfNotNull("播放失败：${StreamPlayer.describe(e)}", details, tried, "按返回键退出")
+        errorView.text = listOfNotNull(note, "播放失败：${StreamPlayer.describe(e)}", details, tried, "按返回键退出")
             .joinToString("\n\n")
         errorView.visibility = View.VISIBLE
     }
@@ -373,6 +395,8 @@ class PlayerActivity : ComponentActivity() {
         private const val DIM_COLOR = 0xFFB0B0B0.toInt()
         /** White at 50% opacity: visible on any picture without being glaring. */
         private const val FRAME_COLOR = 0x80FFFFFF.toInt()
+        /** Video requests one episode may make before handing over to the website's player. */
+        const val MAX_ATTEMPTS = 10
         private const val EXTRA_VIDEO = "video"
         private const val EXTRA_EPISODE = "episode"
         private const val EXTRA_FROM_START = "from_start"
