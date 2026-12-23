@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Follows every episode of one title (or the first N) from the play API to a video segment.
 
-Usage: probe_title_play.py <title> [max episodes]. Shows whether some episodes of a
+Usage: probe_title_play.py <title>[|<title>..] [max episodes]. REGIONS (e.g. "AU,GL.")
+overrides the regions asked for, to see the links handed to visitors elsewhere. Shows whether some episodes of a
 title fail on the site's side (no HLS link, error message, chunklist or segment refused)
 while others play, the way the app requests them (region from the homepage, then GL.).
 """
@@ -78,30 +79,45 @@ def follow(url, referer, depth=0):
     return f"{host} OK {len(refs)} segments {durations/60:.1f} min; first segment HTTP {c} {sb[:4].hex()}"
 
 
-title = sys.argv[1]
 limit = int(sys.argv[2]) if len(sys.argv) > 2 else 60
-items = api("/v3/list/briefsearch", "tags=" + urllib.parse.quote(title) + "&orderby=4&page=1&size=36&desc=1&isserial=-1")["data"]["info"][0]["result"]
-for it in items[:6]:
-    print(json.dumps({k: it.get(k) for k in ("title", "contxt", "key", "lastName")}, ensure_ascii=False))
-match = next((it for it in items if it.get("title") == title), items[0])
-vid = match.get("contxt") or match.get("key")
-lp = api("/v3/video/languagesplaylist", f"cinema=1&vid={vid}&lsk=1&taxis=1&cid=0,1,4,133")
-eps = [e for info in (lp.get("data", {}).get("info") or []) for e in (info.get("playList") or [])]
-if not eps:
-    d = api("/v3/video/detail", f"cinema=1&device=1&player=CkPlayer&tech=HLS&country=HU&lang=cns&v=1&id={vid}&region=GL.")
-    eps = d["data"]["info"][0].get("playList") or []
-print(f"{title} {vid}: {len(eps)} episodes")
-for e in eps[:limit]:
-    referer = f"{WEB}/play/{vid}?id={e['key']}"
-    line = [f"\n--- {e.get('name')} key={e['key']} " + json.dumps({k: v for k, v in e.items() if k not in ('name', 'key') and not isinstance(v, (list, dict))}, ensure_ascii=False)[:200]]
-    for r in [x for x in (region, "GL.") if x]:
-        play = api("/v3/video/play", f"cinema=1&id={e['key']}&a=0&lang=none&usersign=1&region={r}&device=1&isMasterSupport=1")
-        data = play.get("data") or {}
-        urls = hls(play, [])
-        line.append(f"  region {r}: code={data.get('code')} msg={data.get('msg')!r} hls={len(urls)}")
-        if not urls:
-            line.append("    " + json.dumps(play, ensure_ascii=False)[:600])
-        for u in urls[:2]:
-            line.append("    " + u[:110])
-            line.append("    -> " + follow(u, referer))
-    print("\n".join(line), flush=True)
+regions = [r for r in os.environ.get("REGIONS", "").split(",") if r] or [x for x in (region, "GL.") if x]
+
+
+def probe(title):
+    items = api("/v3/list/briefsearch", "tags=" + urllib.parse.quote(title) + "&orderby=4&page=1&size=36&desc=1&isserial=-1")["data"]["info"][0]["result"]
+    for it in items[:6]:
+        print(json.dumps({k: it.get(k) for k in ("title", "contxt", "key", "lastName")}, ensure_ascii=False))
+    match = next((it for it in items if it.get("title") == title), items[0])
+    vid = match.get("contxt") or match.get("key")
+    lp = api("/v3/video/languagesplaylist", f"cinema=1&vid={vid}&lsk=1&taxis=1&cid=0,1,4,133")
+    eps = [e for info in (lp.get("data", {}).get("info") or []) for e in (info.get("playList") or [])]
+    if not eps:
+        d = api("/v3/video/detail", f"cinema=1&device=1&player=CkPlayer&tech=HLS&country=HU&lang=cns&v=1&id={vid}&region=GL.")
+        eps = d["data"]["info"][0].get("playList") or []
+    print(f"{title} {vid}: {len(eps)} episodes")
+    for e in eps[:limit]:
+        referer = f"{WEB}/play/{vid}?id={e['key']}"
+        line = [f"\n--- {e.get('name')} key={e['key']} " + json.dumps({k: v for k, v in e.items() if k not in ('name', 'key') and not isinstance(v, (list, dict))}, ensure_ascii=False)[:200]]
+        for r in regions:
+            play = api("/v3/video/play", f"cinema=1&id={e['key']}&a=0&lang=none&usersign=1&region={r}&device=1&isMasterSupport=1")
+            data = play.get("data") or {}
+            urls = hls(play, [])
+            line.append(f"  region {r}: code={data.get('code')} msg={data.get('msg')!r} hls={len(urls)}")
+            if not urls:
+                line.append("    " + json.dumps(play, ensure_ascii=False)[:600])
+            for u in list(dict.fromkeys(urls))[:2]:
+                line.append("    " + u[:110])
+                line.append("    -> " + follow(u, referer))
+                m = re.match(r"https?://([A-Za-z0-9]+-e\d+)\.([a-z0-9]+\.vip)/", u)
+                for dom in ["latensiorb.vip", "globenete.vip", "pipecdn.vip"]:
+                    if m and dom != m.group(2):
+                        line.append(f"    same link on {dom} -> " + follow(u.replace(m.group(2), dom, 1), referer))
+        print("\n".join(line), flush=True)
+
+
+for t in sys.argv[1].split("|"):
+    print(f"\n========== {t}", flush=True)
+    try:
+        probe(t)
+    except Exception as e:
+        print("failed:", repr(e))
