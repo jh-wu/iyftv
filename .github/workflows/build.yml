@@ -38,7 +38,7 @@ jobs:
         run: python3 tools/probe_title_play.py "$TITLE" 2
         env:
           TITLE: ${{ inputs.probe_title }}
-          REGIONS: AU,GL.,US
+          REGIONS: AU
       - if: ${{ always() && inputs.probe_title != '' && inputs.key_age_minutes != '' }}
         run: python3 tools/probe_key_age.py "$TITLE" "$MINUTES"
         timeout-minutes: 120

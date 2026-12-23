@@ -83,6 +83,17 @@ limit = int(sys.argv[2]) if len(sys.argv) > 2 else 60
 regions = [r for r in os.environ.get("REGIONS", "").split(",") if r] or [x for x in (region, "GL.") if x]
 
 
+OTHER_HOSTS = [h for h in os.environ.get("OTHER_HOSTS", "sss1872-e1.pipecdn.vip,sss111-e1.pipecdn.vip,sss100-e1.pipecdn.vip,cs100-e1.pipecdn.vip").split(",") if h]
+
+
+def addresses(host):
+    import socket
+    try:
+        return sorted({a[4][0] for a in socket.getaddrinfo(host, 443)})
+    except Exception as e:
+        return repr(e)
+
+
 def probe(title):
     items = api("/v3/list/briefsearch", "tags=" + urllib.parse.quote(title) + "&orderby=4&page=1&size=36&desc=1&isserial=-1")["data"]["info"][0]["result"]
     for it in items[:6]:
@@ -109,9 +120,12 @@ def probe(title):
                 line.append("    " + u[:110])
                 line.append("    -> " + follow(u, referer))
                 m = re.match(r"https?://([A-Za-z0-9]+-e\d+)\.([a-z0-9]+\.vip)/", u)
-                for dom in ["latensiorb.vip", "globenete.vip", "pipecdn.vip"]:
-                    if m and dom != m.group(2):
-                        line.append(f"    same link on {dom} -> " + follow(u.replace(m.group(2), dom, 1), referer))
+                if m:
+                    host = f"{m.group(1)}.{m.group(2)}"
+                    line.append(f"    {host} resolves to {addresses(host)}")
+                    for other in OTHER_HOSTS:
+                        if other != host:
+                            line.append(f"    same link on {other} ({addresses(other)}) -> " + follow(u.replace(host, other, 1), referer))
         print("\n".join(line), flush=True)
 
 
