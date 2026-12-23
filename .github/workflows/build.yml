@@ -15,6 +15,10 @@ on:
         description: With site_check_only, also print this title's episode lists (tools/probe_episodes.py)
         type: string
         default: ''
+      key_age_minutes:
+        description: With site_check_only and probe_title, also check for this long whether the signing keys go stale (tools/probe_key_age.py)
+        type: string
+        default: ''
 
 jobs:
   site-check:
@@ -31,9 +35,15 @@ jobs:
         env:
           TITLE: ${{ inputs.probe_title }}
       - if: ${{ always() && inputs.probe_title != '' }}
-        run: python3 tools/probe_title_play.py "$TITLE"
+        run: python3 tools/probe_title_play.py "$TITLE" 3
         env:
           TITLE: ${{ inputs.probe_title }}
+      - if: ${{ always() && inputs.probe_title != '' && inputs.key_age_minutes != '' }}
+        run: python3 tools/probe_key_age.py "$TITLE" "$MINUTES"
+        timeout-minutes: 120
+        env:
+          TITLE: ${{ inputs.probe_title }}
+          MINUTES: ${{ inputs.key_age_minutes }}
 
   apk:
     if: ${{ !inputs.site_check_only }}
