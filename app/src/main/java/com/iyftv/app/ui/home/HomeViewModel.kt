@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -74,9 +75,28 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch { _categories.value = source.categories() }
+        viewModelScope.launch { bringBackFinishedSeries() }
+    }
+
+    /**
+     * Until now a series whose last-watched episode had ended dropped out of 继续观看.
+     * Once, move such titles on to their next episode so they show again.
+     */
+    private suspend fun bringBackFinishedSeries() {
+        if (prefs.getBoolean(KEY_ADVANCED, false)) return
+        val finished = history.recent(200).first().filter { it.isFinished }
+        var ok = true
+        for (r in finished) {
+            val episodes = runCatching { source.detail(r.videoKey).episodes }.getOrNull()
+            if (episodes == null) { ok = false; continue }
+            val moved = r.pastFinished(episodes)
+            if (moved != r) history.upsert(moved)
+        }
+        if (ok) prefs.edit().putBoolean(KEY_ADVANCED, true).apply()
     }
 
     private companion object {
         const val KEY_TAB = "selected_tab_v2"
+        const val KEY_ADVANCED = "finished_series_advanced"
     }
 }
