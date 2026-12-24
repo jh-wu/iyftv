@@ -351,7 +351,7 @@ class PlayerActivity : ComponentActivity() {
             positionMs = position,
             durationMs = duration,
             updatedAt = System.currentTimeMillis(),
-        )
+        ).pastFinished(d.episodes)
         lifecycleScope.launch { app.history.upsert(record) }
     }
 
