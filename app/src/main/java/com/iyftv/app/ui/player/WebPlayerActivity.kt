@@ -342,22 +342,18 @@ class WebPlayerActivity : ComponentActivity() {
             // The site plays a short ad first; only record the real episode.
             if (duration < 60_000 || position <= 0) return@evaluateJavascript
             lifecycleScope.launch {
-                val record = WatchRecord(
-                    videoKey = videoKey,
-                    title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
-                    imageUrl = intent.getStringExtra(EXTRA_IMAGE),
-                    episodeKey = episodeKey,
-                    episodeName = intent.getStringExtra(EXTRA_EPISODE_NAME).orEmpty(),
-                    positionMs = position,
-                    durationMs = duration,
-                    updatedAt = System.currentTimeMillis(),
+                app.history.upsert(
+                    WatchRecord(
+                        videoKey = videoKey,
+                        title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
+                        imageUrl = intent.getStringExtra(EXTRA_IMAGE),
+                        episodeKey = episodeKey,
+                        episodeName = intent.getStringExtra(EXTRA_EPISODE_NAME).orEmpty(),
+                        positionMs = position,
+                        durationMs = duration,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
                 )
-                app.history.upsert(record.pastFinished(episodes))
-                // The episode list may still be loading when an episode ends.
-                if (record.isFinished && episodes.isEmpty()) {
-                    val list = runCatching { app.source.detail(videoKey).episodes }.getOrNull() ?: return@launch
-                    app.history.upsert(record.pastFinished(list))
-                }
             }
         }
     }

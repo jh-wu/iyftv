@@ -3,16 +3,17 @@ package com.iyftv.app.data.history
 import android.content.Context
 
 /**
- * Which player worked for each title, so it opens straight in that one next time.
- * Titles whose video servers refuse the app's player play in the website's player.
+ * Which player each title opens in. A title opens in the website's player only after J
+ * picked 用web player播放 for it when the app's player failed.
  */
 class PlayerChoice(context: Context) {
 
     enum class Player { App, Web }
 
     private val prefs = context.getSharedPreferences("player_choice", Context.MODE_PRIVATE).also {
-        // The app's player now asks for videos the way the website does; give it another try.
-        if (it.getInt(VERSION, 0) < 2) it.edit().clear().putInt(VERSION, 2).apply()
+        // Version 2: the app's player asks for videos the way the website does; give it another try.
+        // Version 3: the web player used to be picked automatically; only J's own picks count now.
+        if (it.getInt(VERSION, 0) < 3) it.edit().clear().putInt(VERSION, 3).apply()
     }
 
     fun get(videoKey: String): Player? =

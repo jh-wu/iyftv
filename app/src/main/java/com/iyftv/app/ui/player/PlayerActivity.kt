@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
 import android.graphics.Color
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -16,9 +15,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.widget.ImageButton
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.TextView
+import android.app.AlertDialog
 import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
 import androidx.lifecycle.lifecycleScope
@@ -48,7 +46,6 @@ class PlayerActivity : ComponentActivity() {
 
     private val app get() = application as IyfTvApp
     private lateinit var playerView: PlayerView
-    private lateinit var errorView: TextView
     private var player: ExoPlayer? = null
     private var detail: VideoDetail? = null
     private var episodeIndex = 0
@@ -73,22 +70,17 @@ class PlayerActivity : ComponentActivity() {
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
             if (visibility == View.VISIBLE) focusProgress()
         })
-        errorView = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            setBackgroundColor(0xE0000000.toInt())
-            setPadding(48, 32, 48, 32)
-            visibility = View.GONE
-        }
         setContentView(FrameLayout(this).apply {
             addView(playerView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(errorView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         })
 
         val videoKey = intent.getStringExtra(EXTRA_VIDEO) ?: return finish()
-        val requestedEpisode = intent.getStringExtra(EXTRA_EPISODE)
         fromStart = intent.getBooleanExtra(EXTRA_FROM_START, false)
+        load(videoKey, intent.getStringExtra(EXTRA_EPISODE))
+    }
 
+    /** Reads the title and starts the requested (or last watched) episode. */
+    private fun load(videoKey: String, requestedEpisode: String?) {
         lifecycleScope.launch {
             try {
                 val d = app.source.detail(videoKey)
@@ -135,20 +127,19 @@ class PlayerActivity : ComponentActivity() {
                 newPlayer.addListener(listener)
             }
 
-        errorView.visibility = View.GONE
         p.setMediaItem(StreamPlayer.mediaItem(stream, "${d.title} ${ep.name}"), startMs)
         p.prepare()
         p.playWhenReady = true
         startSaving()
     }
 
+    /** Hands the episode to the website's player; only when it is remembered for the title or picked in [fail]'s dialog. */
     private fun openWebPlayer(position: Long) {
         val d = detail ?: return
         val ep = d.episodes[episodeIndex]
-        val note = if (app.playerChoice.get(d.key) == PlayerChoice.Player.Web) null
-        else "视频服务器拒绝了播放器，改用网页播放（${attempts.lastOrNull().orEmpty()}）"
+        Log.i("PlayerActivity", "opening the web player for ${d.key} / ${ep.key} at $position")
         app.playerChoice.set(d.key, PlayerChoice.Player.Web)
-        startActivity(WebPlayerActivity.intent(this, d.key, ep.key, position, d.title, d.imageUrl, ep.name, note, fromStart && position == 0L))
+        startActivity(WebPlayerActivity.intent(this, d.key, ep.key, position, d.title, d.imageUrl, ep.name, null, fromStart && position == 0L))
         finish()
     }
 
@@ -244,12 +235,13 @@ class PlayerActivity : ComponentActivity() {
 
     private fun switchEpisode(step: Int) {
         save()
-        lifecycleScope.launch { runCatching { playEpisode(episodeIndex + step, 0) }.onFailure(::fail) }
+        lifecycleScope.launch { runCatching { playEpisode(episodeIndex + step, 0) }.onFailure { fail(it) } }
     }
 
     /** The episode being played, and the player the control bar drives; for tests. */
     val currentEpisode get() = episodeIndex
     val controlsPlayer: Player? get() = playerView.player
+    val shownFailure: AlertDialog? get() = failureDialog?.takeIf { it.isShowing }
     fun hideControls() = playerView.hideController()
     val focusedControl: View? get() = playerView.findFocus()
     val progressBarView: View? get() = progressBar()
@@ -268,7 +260,7 @@ class PlayerActivity : ComponentActivity() {
                 save()
                 val d = detail ?: return
                 if (episodeIndex + 1 < d.episodes.size) {
-                    lifecycleScope.launch { runCatching { playEpisode(episodeIndex + 1, 0) }.onFailure(::fail) }
+                    lifecycleScope.launch { runCatching { playEpisode(episodeIndex + 1, 0) }.onFailure { fail(it) } }
                 } else {
                     finish()
                 }
@@ -288,13 +280,13 @@ class PlayerActivity : ComponentActivity() {
             if (status == 429 || StreamPlayer.isRateLimited(error)) {
                 // The site is limiting this connection for sending too many requests: every
                 // further try (here or in the web player) only keeps the block going.
-                fail(error, note = "网站暂时限制了这个网络的访问（请求过多）。请过一段时间再试。")
+                fail(error, note = "网站暂时限制了这个网络的访问（请求过多）。请过一段时间再试。", position = position)
                 return
             }
             if (attempts.size >= MAX_ATTEMPTS && p != null && error.errorCode in 2000..3999) {
                 // Each try is a request to the video servers, and a burst of them gets the
-                // connection blocked; after a few, let the website's player have a go.
-                openWebPlayer(position)
+                // connection blocked; after a few, stop and ask.
+                fail(error, position = position)
                 return
             }
             if (p != null && stream != null && headerProfiles != null && error.errorCode in 2000..3999) {
@@ -320,16 +312,16 @@ class PlayerActivity : ComponentActivity() {
                         runCatching {
                             runCatching { app.source.refresh() }
                             playEpisode(episodeIndex, position, retry = true)
-                        }.onFailure(::fail)
+                        }.onFailure { fail(it) }
                     }
                     return
                 }
-                // Every link and request style failed (in Australia the video servers refuse
-                // anything but a browser): hand over to the website's own player.
-                openWebPlayer(position)
+                // Every link and request style failed: ask what to do (J chooses when to use
+                // the website's player).
+                fail(error, position = position)
                 return
             }
-            fail(error)
+            fail(error, position = position)
         }
     }
 
@@ -359,17 +351,57 @@ class PlayerActivity : ComponentActivity() {
             positionMs = position,
             durationMs = duration,
             updatedAt = System.currentTimeMillis(),
-        ).pastFinished(d.episodes)
+        )
         lifecycleScope.launch { app.history.upsert(record) }
     }
 
-    private fun fail(e: Throwable, note: String? = null) {
+    private var failureDialog: AlertDialog? = null
+
+    /**
+     * Shows what went wrong and lets J choose: 重试 (ask the site afresh and play again),
+     * 退出播放, or 用web player播放 (the website's own player, remembered for the title).
+     */
+    private fun fail(e: Throwable, note: String? = null, position: Long = player?.currentPosition ?: 0L) {
         Log.w("PlayerActivity", "playback failed", e)
+        if (isFinishing || isDestroyed) return
+        player?.stop()
         val details = StreamPlayer.httpDetails(e)
         val tried = attempts.takeIf { it.size > 1 }?.joinToString("\n", prefix = "尝试过：\n")
-        errorView.text = listOfNotNull(note, "播放失败：${StreamPlayer.describe(e)}", details, tried, "按返回键退出")
-            .joinToString("\n\n")
-        errorView.visibility = View.VISIBLE
+        val message = listOfNotNull(note, StreamPlayer.describe(e), details, tried).joinToString("\n\n")
+        failureDialog?.dismiss()
+        val canUseWeb = detail?.episodes?.isNotEmpty() == true
+        failureDialog = AlertDialog.Builder(this)
+            .setTitle("播放失败")
+            .setMessage(message)
+            .setCancelable(false)
+            .setPositiveButton("重试") { _, _ -> retry(position) }
+            .setNegativeButton("退出播放") { _, _ -> finish() }
+            .apply { if (canUseWeb) setNeutralButton("用web player播放") { _, _ -> openWebPlayer(position) } }
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.requestFocus() }
+                dialog.show()
+            }
+    }
+
+    /** Plays the episode again from [position], with the site's keys and links fetched afresh. */
+    private fun retry(position: Long) {
+        Log.i("PlayerActivity", "retry at $position")
+        failureDialog = null
+        attempts.clear()
+        refetched = false
+        profiles?.reset()
+        val d = detail
+        if (d == null) {
+            intent.getStringExtra(EXTRA_VIDEO)?.let { load(it, intent.getStringExtra(EXTRA_EPISODE)) } ?: finish()
+            return
+        }
+        lifecycleScope.launch {
+            runCatching {
+                runCatching { app.source.refresh() }
+                playEpisode(episodeIndex, position)
+            }.onFailure { fail(it, position = position) }
+        }
     }
 
     override fun onStart() {
@@ -384,6 +416,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        failureDialog?.dismiss()
         saveJob?.cancel()
         player?.release()
         player = null
