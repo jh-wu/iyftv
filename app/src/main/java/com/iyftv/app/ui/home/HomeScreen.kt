@@ -24,6 +24,13 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -71,7 +78,17 @@ fun HomeScreen(
     // Pressing OK on a category tab reloads it: (tab, press count), consumed by that tab's list.
     var refreshRequest by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
-    Column(Modifier.fillMaxSize()) {
+    // The last key pressed (its Android key code): focus that reaches the tab row with Up comes
+    // from the list below, and goes to the open tab rather than switching tabs or to settings.
+    val lastKey = remember { IntArray(1) }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        Modifier.fillMaxSize().onPreviewKeyEvent {
+            if (it.type == KeyEventType.KeyDown) lastKey[0] = it.nativeKeyEvent.keyCode
+            false
+        },
+    ) {
         // One row: 继续观看 as an icon tab, the six categories, then search and settings.
         Row(
             Modifier.fillMaxWidth().padding(start = 40.dp, end = 48.dp, top = 24.dp),
@@ -86,7 +103,14 @@ fun HomeScreen(
                             selected = i == current,
                             // Focus that lands on a tab right after a sort/filter list closes is
                             // the list handing focus back, not the user changing tabs.
-                            onFocus = { if (SystemClock.uptimeMillis() - listClosedAt > 1_000) vm.selectTab(i) },
+                            onFocus = {
+                                when {
+                                    // Up from a title below another tab goes to the open tab instead.
+                                    i != current && lastKey[0] == KeyEvent.KEYCODE_DPAD_UP ->
+                                        scope.launch { runCatching { tabFocus.requestFocus() } }
+                                    SystemClock.uptimeMillis() - listClosedAt > 1_000 -> vm.selectTab(i)
+                                }
+                            },
                             onClick = {
                                 vm.selectTab(i)
                                 if (i > 0) refreshRequest = i to ((refreshRequest?.second ?: 0) + 1)
@@ -106,8 +130,7 @@ fun HomeScreen(
                     }
                 }
             }
-            HeaderButton(Icons.Default.Search, "搜索", onSearch)
-            HeaderButton(Icons.Default.Settings, "设置", onSettings)
+            HeaderButtons(tabFocus, lastKey, onSearch, onSettings)
         }
         if (categories.isEmpty()) return@Column
         val current = selected.coerceIn(0..categories.size)
@@ -141,6 +164,29 @@ fun HomeScreen(
 
 private const val CONTINUE_TAB = "继续观看"
 
+
+/**
+ * Search and settings. Focus that reaches them with Up comes from the titles at the right of a
+ * list (nothing else is below them), and goes on to the open tab instead.
+ */
+@Composable
+private fun HeaderButtons(tabFocus: FocusRequester, lastKey: IntArray, onSearch: () -> Unit, onSettings: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    Row(
+        Modifier
+            .onFocusChanged {
+                if (it.hasFocus && lastKey[0] == KeyEvent.KEYCODE_DPAD_UP) {
+                    scope.launch { runCatching { tabFocus.requestFocus() } }
+                }
+            }
+            .focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HeaderButton(Icons.Default.Search, "搜索", onSearch)
+        HeaderButton(Icons.Default.Settings, "设置", onSettings)
+    }
+}
 
 @Composable
 private fun HeaderButton(icon: ImageVector, label: String, onClick: () -> Unit) {
