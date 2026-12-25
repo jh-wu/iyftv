@@ -1,5 +1,6 @@
 package com.iyftv.app.ui.home
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,8 +27,11 @@ import android.os.SystemClock
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -111,7 +115,7 @@ fun HomeScreen(
         LaunchedEffect(Unit) { runCatching { tabFocus.requestFocus() } }
 
         if (current == 0) {
-            ContinueWatching(recent, onResume, vm)
+            ContinueWatching(recent, onResume, vm, up = tabFocus)
             return@Column
         }
         val category = categories[current - 1]
@@ -143,8 +147,9 @@ private fun HeaderButton(icon: ImageVector, label: String, onClick: () -> Unit) 
     IconButton(onClick = onClick) { Icon(icon, contentDescription = label) }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun ContinueWatching(recent: List<WatchRecord>, onResume: (WatchRecord) -> Unit, vm: HomeViewModel) {
+private fun ContinueWatching(recent: List<WatchRecord>, onResume: (WatchRecord) -> Unit, vm: HomeViewModel, up: FocusRequester) {
     if (recent.isEmpty()) {
         Message("还没有看到一半的节目")
         return
@@ -156,6 +161,11 @@ private fun ContinueWatching(recent: List<WatchRecord>, onResume: (WatchRecord) 
     val cards = remember { mutableMapOf<String, FocusRequester>() }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(CardWidth),
+        // Up out of the top row goes to the 继续观看 tab, not to whichever category tab is above
+        // the title (its onFocus would switch tabs).
+        modifier = Modifier
+            .focusProperties { exit = { if (it == FocusDirection.Up) up else FocusRequester.Default } }
+            .focusGroup(),
         contentPadding = PaddingValues(horizontal = 48.dp, vertical = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
